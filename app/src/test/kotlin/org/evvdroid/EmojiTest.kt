@@ -130,4 +130,47 @@ class EmojiTest {
 			emptyFile.delete()
 		}
 	}
+
+	@Test
+	fun testEmojiTheRangesMissed() {
+		// The star, the hollow red circle and the information sign are in the
+		// table, but the check for whether there is anything to name never
+		// looked at the blocks they sit in, so they came out as silence.
+		assertTrue(Emoji.apply("⭐").contains("star"))
+		assertTrue(Emoji.apply("⭕").contains("hollow red circle"))
+		assertTrue(Emoji.apply("ℹ️").contains("information"))
+	}
+
+	@Test
+	fun testStarsAreNotEmoji() {
+		// A star is not in the table, so a line of them names nothing. The old
+		// check sent the whole table over them anyway.
+		assertEquals("★★★★★", Emoji.apply("★★★★★"))
+	}
+
+	@Test
+	fun testEveryEmojiInTheTableIsSpoken() {
+		// No user overrides, so this is the table alone.
+		Emoji.loadUserEmoji(File("/no-such-emoji-file"))
+		for ((emoji, name) in EmojiTable.NAMES) {
+			assertEquals("$emoji should say $name", " $name ", Emoji.apply(emoji))
+		}
+	}
+
+	@Test
+	fun testTheWholeSequenceWins() {
+		// A rainbow flag starts with a white flag, and a family with a man, so
+		// the longest entry at a position is the one that has to be taken.
+		assertEquals(" rainbow flag ", Emoji.apply("🏳️‍🌈"))
+		assertEquals(" family, man, woman, girl ", Emoji.apply("👨‍👩‍👧"))
+		assertEquals(" flag, India ", Emoji.apply("🇮🇳"))
+	}
+
+	@Test
+	fun testASkinToneDoesNotChangeTheWords() {
+		// One entry per emoji rather than one per tone: the same hand with a
+		// tone on it says the same thing.
+		assertEquals(" thumbs up ", Emoji.apply("👍"))
+		assertEquals(" thumbs up ", Emoji.apply("👍🏿"))
+	}
 }
