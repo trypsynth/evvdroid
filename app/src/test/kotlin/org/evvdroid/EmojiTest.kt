@@ -130,4 +130,78 @@ class EmojiTest {
 			emptyFile.delete()
 		}
 	}
+
+	@Test
+	fun testEmojiTheRangesMissed() {
+		// The star, the hollow red circle and the information sign are in the
+		// table, but the check for whether there is anything to name never
+		// looked at the blocks they sit in, so they came out as silence.
+		assertTrue(Emoji.apply("⭐").contains("star"))
+		assertTrue(Emoji.apply("⭕").contains("hollow red circle"))
+		assertTrue(Emoji.apply("ℹ️").contains("information"))
+	}
+
+	@Test
+	fun testStarsAreNotEmoji() {
+		// A star is not in the table, so a line of them names nothing. The old
+		// check sent the whole table over them anyway.
+		assertEquals("★★★★★", Emoji.apply("★★★★★"))
+	}
+
+	@Test
+	fun testEveryEmojiInTheTableIsSpoken() {
+		// No user overrides, so this is the table alone.
+		Emoji.loadUserEmoji(File("/no-such-emoji-file"))
+		for ((emoji, name) in EmojiTable.NAMES) {
+			assertEquals("$emoji should say $name", " $name ", spoken(emoji + "\uFE0F"))
+		}
+	}
+
+	@Test
+	fun testTheWholeSequenceWins() {
+		// A rainbow flag starts with a white flag, and a family with a man, so
+		// the longest entry at a position is the one that has to be taken.
+		assertEquals(" rainbow flag ", spoken("🏳️‍🌈"))
+		assertEquals(" family, man, woman, girl ", spoken("👨‍👩‍👧"))
+		assertEquals(" flag, India ", spoken("🇮🇳"))
+	}
+
+	@Test
+	fun testASkinToneDoesNotChangeTheWords() {
+		// One entry per emoji rather than one per tone: the same hand with a
+		// tone on it says the same thing.
+		assertEquals(" thumbs up ", spoken("👍"))
+		assertEquals(" thumbs up ", spoken("👍🏿"))
+	}
+
+	@Test
+	fun testATonedPairIsNotNamedByOneTone() {
+		assertEquals(" handshake ", spoken("🫱🏿‍🫲🏽"))
+		assertEquals(" men holding hands ", spoken("👨🏿‍🤝‍👨🏽"))
+		assertTrue(EmojiTable.NAMES.values.none { "skin tone" in it })
+	}
+
+	@Test
+	fun testNamesHoldNoMarkup() {
+		assertEquals(" flag, Antigua & Barbuda ", spoken("🇦🇬"))
+		assertTrue(EmojiTable.NAMES.values.none { "&amp;" in it || '“' in it || '”' in it })
+	}
+
+	@Test
+	fun testMarksInsideANameAreNotNamed() {
+		val all = Punctuation.apply(Emoji.apply("Hi, 🇮🇳 😍 🅰"), Punctuation.LEVEL_ALL)
+		assertEquals("Hi comma, flag, India smiling face with heart-eyes A button (blood type) ", all)
+	}
+
+	@Test
+	fun testTextSymbolsAreLeftAloneUnlessAskedFor() {
+		for (text in listOf("▪ Milk", "Windows™", "© 2026", "▶ Play")) {
+			assertEquals(text, Emoji.apply(text))
+		}
+		assertEquals(" play button ", spoken("▶\uFE0F"))
+		assertEquals("Windows trade mark ", spoken("Windows™\uFE0F"))
+	}
+
+	/** What is said for [text] with punctuation off. */
+	private fun spoken(text: String) = Punctuation.apply(Emoji.apply(text), Punctuation.LEVEL_NONE)
 }
