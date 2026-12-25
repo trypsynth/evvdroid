@@ -15,6 +15,7 @@ build/emoji/ first, or pass their paths as arguments.
     common/annotationsDerived/en.xml
 """
 
+import html
 import re
 import sys
 from pathlib import Path
@@ -26,7 +27,9 @@ VARIATION_SELECTORS = ("\ufe0e", "\ufe0f")
 SKIN_TONES = tuple(chr(c) for c in range(0x1F3FB, 0x1F400))
 IGNORED = VARIATION_SELECTORS + SKIN_TONES
 
-TONE_SUFFIX = re.compile(r",\s*(light|medium-light|medium|medium-dark|dark) skin tone")
+# The first tone follows a colon and a second one a comma: "handshake: light skin
+# tone, medium-light skin tone". Both go.
+TONE_SUFFIX = re.compile(r"[:,]\s*(light|medium-light|medium|medium-dark|dark) skin tone")
 
 # Kotlin compiles a mapOf literal into one method, so the table is written in
 # parts of about this many entries. One map of 1912 pairs comes close enough to
@@ -43,7 +46,7 @@ HEADER = '''package org.evvdroid
  * are called. tools/build-emoji-table.py writes this file; do not edit it by
  * hand, run that instead.
  *
- * Three things are done to the data on the way in and nothing else:
+ * Four things are done to the data on the way in and nothing else:
  *
  * - Variation selectors and skin tone modifiers are dropped from the keys, so
  *   that a toned emoji is spoken as its base one. That is why there are 1912
@@ -52,6 +55,7 @@ HEADER = '''package org.evvdroid
  * - A colon in a CLDR name becomes a comma, since a colon is spoken and a comma
  *   is the pause that was meant: "flag, India".
  * - The typographic apostrophe becomes a plain one.
+ * - Quotation marks are dropped: "Japanese here button".
  *
  * The names are CLDR's own, so they are the same words Google and Apple use for
  * the same emoji. CLDR is Unicode data under the Unicode licence, which allows
@@ -95,13 +99,13 @@ def read_cldr(paths):
         text = path.read_text(encoding="utf-8")
         for match in re.finditer(r'<annotation cp="([^"]*)" type="tts">([^<]*)</annotation>', text):
             key = "".join(ch for ch in match.group(1) if ch not in VARIATION_SELECTORS)
-            names[key] = match.group(2)
+            names[key] = html.unescape(match.group(2))
     return names
 
 
 def spoken_form(name):
     name = TONE_SUFFIX.sub("", name)
-    name = name.replace("\u2019", "'")
+    name = name.replace("\u2019", "'").replace("\u201c", "").replace("\u201d", "")
     return name.replace(": ", ", ")
 
 
@@ -149,7 +153,7 @@ def main(argv):
         cldr = [ROOT / "build/emoji/annotations-en.xml", ROOT / "build/emoji/annotationsDerived-en.xml"]
     entries = read_emoji_test(emoji_test)
     table = build(entries, read_cldr(cldr))
-    OUT.write_text(render(table), encoding="utf-8")
+    OUT.write_text(render(table), encoding="utf-8", newline="\n")
     print("%d emoji in emoji-test, %d entries written to %s" % (len(entries), len(table), OUT))
 
 

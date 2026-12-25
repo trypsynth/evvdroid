@@ -29,6 +29,24 @@ object Emoji {
 		0x1F3FB, 0x1F3FC, 0x1F3FD, 0x1F3FE, 0x1F3FF
 	)
 
+	/**
+	 * Symbols that are ordinary text unless U+FE0F follows and asks for the
+	 * emoji: the copyright, registered and trade mark signs, and the squares and
+	 * triangles that lists use as bullets. On their own they are left alone, so
+	 * that "▪ Milk" is not "black small square Milk".
+	 */
+	private val TEXT_UNLESS_ASKED = setOf(
+		0xA9, 0xAE, 0x2122, 0x25AA, 0x25AB, 0x25B6, 0x25C0, 0x25FB, 0x25FC
+	)
+
+	/**
+	 * The marks inside a name that are there for the pause or the spelling and
+	 * were never in the text, so no punctuation level should name them: "flag,
+	 * India" is not "flag comma India". The keycaps' # and *, and the & that
+	 * stands for a word, are left to be named.
+	 */
+	private val NAME_MARKS = Regex("""[,.!()'-]""")
+
 	/** One emoji, as the code points it is made of, and what to say for it. */
 	private class Entry(val points: IntArray, val spoken: String)
 
@@ -39,7 +57,7 @@ object Emoji {
 	 */
 	private val BY_FIRST: Map<Int, List<Entry>> by lazy {
 		EmojiTable.NAMES.entries
-			.map { Entry(pointsOf(it.key), it.value) }
+			.map { Entry(pointsOf(it.key), NAME_MARKS.replace(it.value) { mark -> Punctuation.NAMED + mark.value }) }
 			.groupBy { it.points[0] }
 			.mapValues { (_, same) -> same.sortedByDescending { it.points.size } }
 	}
@@ -87,7 +105,8 @@ object Emoji {
 	 * [text] with every emoji said rather than sent, a space either side of a
 	 * name so that it does not run into the word beside it.
 	 *
-	 * User overrides take precedence over the table.
+	 * User overrides take precedence over the table. Marks inside a table name
+	 * carry [Punctuation.NAMED], which [Punctuation.apply] takes back out.
 	 */
 	fun apply(text: String): String {
 		if (text.isEmpty()) return text
@@ -149,7 +168,11 @@ object Emoji {
 		val same = BY_FIRST[text.codePointAt(at)] ?: return null
 		for (entry in same) {
 			val end = endsAt(text, at, entry.points)
-			if (end >= 0) return Found(entry.spoken, end)
+			if (end < 0) continue
+			if (entry.points.size == 1 && entry.points[0] in TEXT_UNLESS_ASKED &&
+				text.getOrNull(end) != '\uFE0F'
+			) continue
+			return Found(entry.spoken, end)
 		}
 		return null
 	}
